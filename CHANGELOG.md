@@ -7,6 +7,22 @@ All notable changes to this crate are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Changed
+- **Breaking:** require gpui-kit 0.12 (was 0.11) for normal use and test
+  support. Apps must upgrade gpui-kit to 0.12 together with this release;
+  the editor's own public API is unchanged.
+- Upstream GPUI (`gpui-pre`) remains the default. The `gpui-fast` feature
+  still forwards to `gpui-kit/gpui-fast`. GPUI Kit exposes Fast when enabled,
+  but Cargo builds both backends because the editor keeps Kit's default
+  features enabled.
+
+### Fixed
+- When importing Markdown, soft line breaks between Chinese or Japanese
+  characters in the same text run no longer introduce a space. Hard line
+  breaks are unchanged.
+
 ## [0.4.1] - 2026-11-25
 
 ### Added

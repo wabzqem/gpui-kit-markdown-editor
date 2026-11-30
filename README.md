@@ -15,8 +15,8 @@ and culling of off-screen blocks.
 
 ```toml
 [dependencies]
-gpui-kit = "0.11"
-gpui-kit-markdown-editor = "0.4.0"
+gpui-kit = "0.12"
+gpui-kit-markdown-editor = "0.5.0"
 ```
 
 The library is imported as `markdown_editor`. The editor uses GPUI through
@@ -123,17 +123,22 @@ blocks; gpui-kit only highlights when one is on:
 
 Disable default features to build without highlighting.
 
+By default, the editor uses gpui-kit's upstream GPUI backend (`gpui-pre`).
 To select GPUI Fast, the editor's `gpui-fast` feature forwards to
 `gpui-kit/gpui-fast`:
 
 ```toml
 [dependencies]
-gpui-kit = "0.11"
-gpui-kit-markdown-editor = { version = "0.4.0", features = ["gpui-fast"] }
+gpui-kit = "0.12"
+gpui-kit-markdown-editor = { version = "0.5.0", features = ["gpui-fast"] }
 ```
 
 If your app already enables `gpui-fast` on gpui-kit, you can leave the
-editor's feature off. The editor uses whichever GPUI backend gpui-kit selects.
+editor's feature off. Cargo features are additive: the editor keeps gpui-kit's
+default features enabled, so both backends build when Fast is enabled, but
+gpui-kit exposes GPUI Fast to the app and editor. Setting
+`default-features = false` on the app's gpui-kit dependency does not remove
+`gpui-pre` from this build.
 
 Keys (Cmd instead of Ctrl on macOS): Enter, Backspace/Delete, arrows,
 Home/End, Ctrl+Home/End (document start/end), Shift to select, Ctrl+A,
