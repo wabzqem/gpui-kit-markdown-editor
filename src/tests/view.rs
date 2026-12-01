@@ -891,12 +891,12 @@ fn copied_table_pastes_back_as_a_table(cx: &mut TestAppContext) {
     assert_eq!(source(&editor, cx), "a\n\nb");
     keys(cx, "M-v");
     assert_eq!(source(&editor, cx), original, "cut + paste round-trips");
-    // Pasting again at the end of "b" appends a second copy.
+    // Pasting again at the end of "b" appends a second copy and a paragraph.
     let last = editor.read_with(cx, |e, _| e.model().document().leaves().count() - 1);
     caret_at(&editor, cx, last, 1);
     keys(cx, "M-v");
     assert!(
-        source(&editor, cx).ends_with("\n\nb\n\n| x | y |\n| --- | --- |\n| 1 | 2 |"),
+        source(&editor, cx).ends_with("\n\nb\n\n| x | y |\n| --- | --- |\n| 1 | 2 |\n\n"),
         "{}",
         source(&editor, cx)
     );
@@ -2922,8 +2922,8 @@ fn d18_select_all_copy_of_every_block_kind_round_trips(cx: &mut TestAppContext) 
     let before = source(&editor, cx);
     keys(cx, "M-v");
     let pasted = source(&editor, cx);
-    assert_eq!(pasted, format!("{canonical}\n\n{canonical}"));
-    assert_eq!(leaf_count(&editor, cx), leaves * 2);
+    assert_eq!(pasted, format!("{canonical}\n\n{canonical}\n\n"));
+    assert_eq!(leaf_count(&editor, cx), leaves * 2 + 1);
     // One undo step removes the whole paste.
     keys(cx, "M-z");
     assert_eq!(source(&editor, cx), before);
@@ -2938,7 +2938,7 @@ fn d18_partial_first_and_last_blocks_are_cut_with_balanced_marks(cx: &mut TestAp
     assert_eq!(clip, "# tle\n\nfirst para\n\n- one\n- two\n\n> quoted");
     assert_eq!(
         src,
-        format!("{doc}\n\n# tle\n\nfirst para\n\n- one\n- two\n\n> quoted")
+        format!("{doc}\n\n# tle\n\nfirst para\n\n- one\n- two\n\n> quoted\n\n")
     );
     // Marks are closed at both cut edges.
     let (clip, _) = copy_blocks_paste(cx, "a **bold one** b\n\nx *it alic* y", (0, 4), (1, 7));
@@ -2962,8 +2962,8 @@ fn d18_nested_lists_and_selections_starting_mid_list(cx: &mut TestAppContext) {
     let (clip, src) = copy_blocks_paste(cx, doc, (0, 0), (3, 1));
     assert_eq!(clip, doc);
     // The empty paragraph the paste replaced sat between two lists, which
-    // then join into one.
-    assert_eq!(src, format!("{doc}\n{doc}"));
+    // then join into one, with a new paragraph after the merged list.
+    assert_eq!(src, format!("{doc}\n{doc}\n\n"));
     // Starting inside the nested list: "a" was not selected, so the nested
     // items are lifted out rather than copied as an empty item.
     let (clip, _) = copy_blocks_paste(cx, doc, (1, 0), (3, 1));
