@@ -1112,6 +1112,7 @@ impl BlockEditorModel {
                 tx.replace_text(pos.block, pos.offset..pos.offset, inline)?;
                 return Ok(caret(BlockPosition::new(pos.block, pos.offset + len)));
             }
+            let at_doc_end = pos == tx.doc.last_caret();
             let left = pos.block;
             let right = split_at(tx, pos)?.block;
             let merged_head = head.is_some();
@@ -1130,7 +1131,7 @@ impl BlockEditorModel {
                 .ok_or(PositionError::UnknownBlock(left))?;
             let last = blocks.last().map(|b| b.id);
             tx.insert(parent, index + 1, blocks)?;
-            // Halves that stayed empty go away.
+            // Halves that stayed empty go away unless needed for typing on.
             if !merged_head && tx.doc.leaf_len(left) == Some(0) {
                 tx.remove_block(left)?;
             }
@@ -1138,8 +1139,17 @@ impl BlockEditorModel {
                 && tx.doc.leaf_len(right) == Some(0)
                 && let Some(last) = last
             {
-                tx.remove_block(right)?;
-                caret_at = tx.doc.last_leaf_in(last);
+                if at_doc_end && tx.doc.kind(last).is_some_and(BlockKindData::is_container) {
+                    // Leave the pasted blocks in place, but continue typing
+                    // outside both the paste and any enclosing container.
+                    let root = tx.doc.root;
+                    if parent != root {
+                        tx.move_block(right, root, tx.doc.children(root).len())?;
+                    }
+                } else {
+                    tx.remove_block(right)?;
+                    caret_at = tx.doc.last_leaf_in(last);
+                }
             }
             Ok(caret(caret_at))
         })?;

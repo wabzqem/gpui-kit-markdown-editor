@@ -31,6 +31,59 @@ fn newline_in_inserted_text_splits() {
 }
 
 #[test]
+fn paste_quote_in_empty_draft_types_outside_quote() {
+    let mut m = model("");
+    assert!(m.paste_blocks_markdown("> quoted").unwrap());
+    m.insert_text("reply", EditOrigin::Typing).unwrap();
+    assert_eq!(m.source(), "> quoted\n\nreply");
+}
+
+#[test]
+fn paste_quote_at_draft_end_types_outside_quote() {
+    let mut m = model("draft");
+    caret_at_end(&mut m, 0);
+    assert!(m.paste_blocks("> first\n> second").unwrap());
+    m.insert_text("reply", EditOrigin::Typing).unwrap();
+    assert_eq!(m.source(), "draft\n\n> first second\n\nreply");
+}
+
+#[test]
+fn paste_quote_at_nested_draft_end_types_at_root() {
+    for (draft, expected) in [
+        ("> draft", "> draft\n>\n> > quoted\n\nreply"),
+        ("- draft", "- draft\n\n  > quoted\n\nreply"),
+    ] {
+        let mut m = model(draft);
+        caret_at_end(&mut m, 0);
+        assert!(m.paste_blocks_markdown("> quoted").unwrap());
+        m.insert_text("reply", EditOrigin::Typing).unwrap();
+        assert_eq!(m.source(), expected, "draft: {draft}");
+    }
+}
+
+#[test]
+fn undo_paste_quote_restores_draft_and_caret_in_one_step() {
+    for draft in ["draft", "> draft", "- draft"] {
+        let mut m = model(draft);
+        let before = caret_at_end(&mut m, 0);
+        assert!(m.paste_blocks_markdown("> quoted").unwrap());
+        assert_eq!(m.caret().unwrap().offset, 0, "draft: {draft}");
+        assert!(m.undo());
+        assert_eq!(m.source(), draft);
+        assert_eq!(m.caret(), Some(before));
+    }
+}
+
+#[test]
+fn paste_quote_at_paragraph_end_mid_document_keeps_caret_in_quote() {
+    let mut m = model("before\n\nafter");
+    caret_at_end(&mut m, 0);
+    assert!(m.paste_blocks_markdown("> quoted").unwrap());
+    m.insert_text(" more", EditOrigin::Typing).unwrap();
+    assert_eq!(m.source(), "before\n\n> quoted more\n\nafter");
+}
+
+#[test]
 fn delete_forward_joins_next() {
     let mut m = model("ab\n\ncd");
     caret_at_end(&mut m, 0);

@@ -7,6 +7,13 @@ All notable changes to this crate are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1]
+
+### Fixed
+- When Markdown is pasted as blocks at the end of a draft and ends in a block
+  quote or other container, typing continues in a root-level paragraph without
+  changing where the blocks are inserted. One undo removes the paste.
+
 ## [0.5.0] - 2026-12-01
 
 ### Changed
