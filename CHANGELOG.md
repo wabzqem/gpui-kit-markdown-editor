@@ -7,6 +7,24 @@ All notable changes to this crate are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Changed
+- **Breaking:** require gpui-kit 0.12 (was 0.11) for normal use and test
+  support. Apps must upgrade gpui-kit to 0.12 together with this release;
+  the editor's own public API is unchanged.
+- **Breaking for builds that disable default features:** select `gpui-pre`
+  or `gpui-fast` explicitly unless the app already selects a backend through
+  `gpui-kit`. Upstream GPUI (`gpui-pre`) remains the default.
+- To build only GPUI Fast on desktop, set `default-features = false` on the
+  editor and any direct `gpui-kit` dependency, then enable the editor's
+  `gpui-fast` feature. Add `syntect` or `tree-sitter` for syntax highlighting.
+
+### Fixed
+- When importing Markdown, soft line breaks between Chinese or Japanese
+  characters in the same text run no longer introduce a space. Hard line
+  breaks are unchanged.
+
 ## [0.4.1] - 2026-11-25
 
 ### Added

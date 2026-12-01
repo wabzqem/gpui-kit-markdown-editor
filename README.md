@@ -15,8 +15,8 @@ and culling of off-screen blocks.
 
 ```toml
 [dependencies]
-gpui-kit = "0.11"
-gpui-kit-markdown-editor = "0.4.0"
+gpui-kit = "0.12"
+gpui-kit-markdown-editor = "0.5.0"
 ```
 
 The library is imported as `markdown_editor`. The editor uses GPUI through
@@ -121,19 +121,24 @@ blocks; gpui-kit only highlights when one is on:
 | `syntect` (default) | About 200 languages, no syntax tree |
 | `tree-sitter` | Tree-sitter highlighting (takes precedence if both are on) |
 
-Disable default features to build without highlighting.
+The editor defaults to upstream GPUI (`gpui-pre`) and `syntect`. To use
+upstream GPUI without highlighting, disable the editor's default features
+and enable `gpui-pre` explicitly.
 
-To select GPUI Fast, the editor's `gpui-fast` feature forwards to
-`gpui-kit/gpui-fast`:
+For a GPUI Fast-only desktop build, disable defaults on both the editor
+and any direct `gpui-kit` dependencies in the app. For example, with Tree-sitter:
 
 ```toml
 [dependencies]
-gpui-kit = "0.11"
-gpui-kit-markdown-editor = { version = "0.4.0", features = ["gpui-fast"] }
+gpui-kit = { version = "0.12", default-features = false }
+gpui-kit-markdown-editor = { version = "0.5.0", default-features = false, features = ["gpui-fast", "tree-sitter"] }
 ```
 
-If your app already enables `gpui-fast` on gpui-kit, you can leave the
-editor's feature off. The editor uses whichever GPUI backend gpui-kit selects.
+Use `syntect` instead if you prefer the lighter highlighter, or omit both
+highlighting features. The editor's `gpui-fast` feature forwards to
+`gpui-kit/gpui-fast`; if your app enables it directly on Kit, the editor
+forward is optional. Cargo features are additive: any dependency that
+still enables `gpui-pre` can bring upstream GPUI into the build.
 
 Keys (Cmd instead of Ctrl on macOS): Enter, Backspace/Delete, arrows,
 Home/End, Ctrl+Home/End (document start/end), Shift to select, Ctrl+A,
