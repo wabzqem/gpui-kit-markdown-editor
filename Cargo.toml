@@ -25,24 +25,26 @@ path = "src/lib.rs"
 doctest = false
 
 [features]
-default = ["syntect"]
+default = ["gpui-pre", "syntect"]
+gpui-pre = ["gpui-kit/gpui-pre"]
 # Syntax highlighting for fenced code blocks (the editor renders through
 # gpui-kit's text renderer, which highlights only when one of these is on).
 # `syntect` is the light option (about 200 languages); `tree-sitter` builds a
 # syntax tree and takes precedence when both are enabled.
 syntect = ["gpui-kit/syntect"]
 tree-sitter = ["gpui-kit/tree-sitter", "gpui-kit/tree-sitter-languages"]
-# Forward to gpui-kit to select GPUI Fast; Kit's default backend still builds.
+# Disable editor defaults to select only GPUI Fast on desktop.
 gpui-fast = ["gpui-kit/gpui-fast"]
 
 [dependencies]
-gpui-kit = "0.12"
+# Keep Kit's non-backend defaults; the editor selects the backend above.
+gpui-kit = { version = "0.12", default-features = false, features = ["component", "assets", "x11", "web-threads"] }
 markdown = "1.0.0"
 unicode-segmentation = "1.12.0"
 
 [dev-dependencies]
 anyhow = "1"
-gpui-kit = { version = "0.12", features = ["test-support"] }
+gpui-kit = { version = "0.12", default-features = false, features = ["test-support"] }
 
 [[example]]
 name = "story"

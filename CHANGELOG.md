@@ -13,10 +13,12 @@ All notable changes to this crate are documented here. The format follows
 - **Breaking:** require gpui-kit 0.12 (was 0.11) for normal use and test
   support. Apps must upgrade gpui-kit to 0.12 together with this release;
   the editor's own public API is unchanged.
-- Upstream GPUI (`gpui-pre`) remains the default. The `gpui-fast` feature
-  still forwards to `gpui-kit/gpui-fast`. GPUI Kit exposes Fast when enabled,
-  but Cargo builds both backends because the editor keeps Kit's default
-  features enabled.
+- **Breaking for builds that disable default features:** select `gpui-pre`
+  or `gpui-fast` explicitly unless the app already selects a backend through
+  `gpui-kit`. Upstream GPUI (`gpui-pre`) remains the default.
+- To build only GPUI Fast on desktop, set `default-features = false` on the
+  editor and any direct `gpui-kit` dependency, then enable the editor's
+  `gpui-fast` feature. Add `syntect` or `tree-sitter` for syntax highlighting.
 
 ### Fixed
 - When importing Markdown, soft line breaks between Chinese or Japanese
