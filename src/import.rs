@@ -1,6 +1,7 @@
 //! `markdown::parse` output (`BlockNode`) into the editor model.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 use gpui::SharedString;
@@ -13,8 +14,8 @@ use super::{
     transaction::TransactionBuilder,
 };
 use gpui_kit::base::text::{
-    MarkdownExtensions,
-    editor_host::{BlockNode, InlineNode, LinkMark, Paragraph, TextMark, parse_markdown},
+    MarkdownExtensions, MarkdownNode,
+    editor_host::{BlockNode, InlineNode, LinkMark, Paragraph, Span, TextMark, parse_markdown},
 };
 
 pub(crate) fn parse_document(
@@ -26,12 +27,7 @@ pub(crate) fn parse_document(
     let root = doc.root;
     // Drop the placeholder paragraph of the empty document.
     doc.detach(root, 0);
-    let mut defs = Defs::new();
-    collect_definitions(&parsed, &mut defs);
-    let mut blocks = Vec::new();
-    for node in parsed.iter() {
-        import_block(node, &defs, &mut blocks);
-    }
+    let (blocks, content_end) = import_blocks(&parsed, source);
     for (ix, block) in blocks.into_iter().enumerate() {
         doc.attach(root, ix, block);
     }
@@ -48,11 +44,7 @@ pub(crate) fn parse_document(
     // boundary as real document nodes, never a mutable raw-source shadow.
     // Primary AST spans distinguish exterior footer trivia from line endings
     // owned by an unterminated code fence/body.
-    let exterior_start = parsed
-        .last()
-        .and_then(BlockNode::span)
-        .map_or(0, |span| span.end);
-    let exterior = source.get(exterior_start..).unwrap_or_default();
+    let exterior = source.get(content_end..).unwrap_or_default();
     let trimmed_spaces = exterior.trim_end_matches([' ', '\t']);
     let stripped = trimmed_spaces.trim_end_matches(['\r', '\n']);
     let line_ends = &trimmed_spaces[stripped.len()..];
@@ -104,20 +96,241 @@ fn leaf(kind: BlockKindData, content: BlockContent) -> DetachedBlock {
     DetachedBlock::leaf(kind, content)
 }
 
-fn import_children(nodes: &[BlockNode], defs: &Defs) -> Vec<DetachedBlock> {
+/// Imports the top-level blocks `parse_markdown` made of `source`, keeping
+/// any source it projected into no block (see [`dropped_source`]). Also
+/// returns where the last imported source ends; what follows is trailing
+/// trivia.
+pub(crate) fn import_blocks(parsed: &[BlockNode], source: &str) -> (Vec<DetachedBlock>, usize) {
+    let mut defs = Defs::new();
+    collect_definitions(parsed, &mut defs);
+    let source = Source {
+        text: source,
+        continuation: String::new(),
+    };
     let mut out = Vec::new();
-    for node in nodes {
-        import_block(node, defs, &mut out);
-    }
-    out
+    let end = source.import_spanned(parsed, &defs, 0..source.text.len(), false, &mut out);
+    let end = end.unwrap_or_else(|| {
+        parsed
+            .last()
+            .and_then(BlockNode::span)
+            .map_or(0, |span| span.end)
+    });
+    (out, end)
 }
 
+/// Imports one block without its source, so source dropped inside it is not
+/// recovered. Use [`import_blocks`] for a whole parsed document.
+#[cfg(test)]
 pub(crate) fn import_block(node: &BlockNode, defs: &Defs, out: &mut Vec<DetachedBlock>) {
+    import_node(node, defs, None, out);
+}
+
+/// The Markdown source being imported, inside the containers that hold the
+/// blocks at hand.
+struct Source<'a> {
+    text: &'a str,
+    /// The prefix every line inside those containers starts with (`> `, or
+    /// the spaces of a list item's content indent).
+    continuation: String,
+}
+
+impl Source<'_> {
+    /// Imports `nodes`, the children written in `outer`, together with any
+    /// non-blank source between them. Returns where the last imported source
+    /// ends, or `None` when a child has no span, so gaps can't be found.
+    fn import_spanned(
+        &self,
+        nodes: &[BlockNode],
+        defs: &Defs,
+        outer: Range<usize>,
+        skip_first_line: bool,
+        out: &mut Vec<DetachedBlock>,
+    ) -> Option<usize> {
+        if nodes.iter().any(|node| node.span().is_none()) {
+            for node in nodes {
+                import_node(node, defs, None, out);
+            }
+            return None;
+        }
+        let mut cursor = outer.start;
+        let mut end = outer.start;
+        for (ix, node) in nodes.iter().enumerate() {
+            let span = node.span()?;
+            let gap = cursor..span.start.max(cursor);
+            if let Some((block, gap_end)) = self.dropped_source(gap, ix == 0 && skip_first_line) {
+                out.push(block);
+                end = gap_end;
+            }
+            import_node(node, defs, Some(self), out);
+            cursor = cursor.max(span.end);
+            end = end.max(span.end);
+        }
+        let gap = cursor..outer.end.max(cursor);
+        if let Some((block, gap_end)) =
+            self.dropped_source(gap, nodes.is_empty() && skip_first_line)
+        {
+            out.push(block);
+            end = gap_end;
+        }
+        Some(end)
+    }
+
+    /// Non-blank source in `gap`, between sibling blocks, that the parser
+    /// projected into no block. gpui-kit 0.13 takes footnote definitions out
+    /// of the syntax tree before plugins see them, to draw its own footnote
+    /// list, so this is where they are found. Keep that source verbatim in
+    /// the same opaque block [`preserve_source_extensions`] makes, with the
+    /// containers' prefixes removed: the serializer adds them back once.
+    /// Also returns where its last non-blank source ends.
+    ///
+    /// The first line of `gap` continues the line before it, so it carries no
+    /// prefix; `skip_first_line` drops it (the rest of a list item's marker
+    /// line, such as a task box).
+    fn dropped_source(
+        &self,
+        gap: Range<usize>,
+        skip_first_line: bool,
+    ) -> Option<(DetachedBlock, usize)> {
+        let raw = self.text.get(gap.clone())?;
+        let end = gap.start + raw.trim_end().len();
+        let continuation = self.continuation.as_str();
+        let lines = raw
+            .split('\n')
+            .enumerate()
+            .filter(|(ix, _)| *ix > 0 || !skip_first_line)
+            .map(|(ix, line)| {
+                if ix == 0 || continuation.is_empty() {
+                    line
+                } else if line.trim_end() == continuation.trim_end() {
+                    ""
+                } else {
+                    // A lazy continuation line keeps what it has.
+                    line.strip_prefix(continuation).unwrap_or(line)
+                }
+            })
+            .collect::<Vec<_>>();
+        let first = lines.iter().position(|line| !line.trim().is_empty())?;
+        let last = lines.iter().rposition(|line| !line.trim().is_empty())?;
+        let text = lines[first..=last].join("\n");
+        let text = text.trim_end();
+        let node = MarkdownNode::new(SOURCE_BLOCK, ())
+            .text(text.to_owned())
+            .markdown(text.to_owned());
+        Some((
+            leaf(
+                BlockKindData::Custom,
+                BlockContent::Atom(AtomData::Custom(node)),
+            ),
+            end,
+        ))
+    }
+
+    /// The source inside the container whose span is `span`, with its
+    /// marker (`>`, `-`, `1.`) at `span.start`: where its content starts,
+    /// and the source as seen by its children.
+    fn enter(&self, span: Span, quote: bool) -> Option<(usize, Self)> {
+        let line_start = self.text[..span.start].rfind('\n').map_or(0, |ix| ix + 1);
+        let mut continuation = self.text[line_start..span.start]
+            .chars()
+            .map(|ch| if ch == '>' { '>' } else { ' ' })
+            .collect::<String>();
+        // A span may start at the line's indentation rather than the marker.
+        let indent = self.text[span.start..]
+            .chars()
+            .take_while(|ch| *ch == ' ')
+            .count();
+        continuation.push_str(&" ".repeat(indent));
+        let start = span.start + indent;
+        let rest = &self.text[start..];
+        let (marker, width) = if quote {
+            let marker = rest.strip_prefix('>')?;
+            let space = usize::from(marker.starts_with(' '));
+            continuation.push('>');
+            continuation.push_str(&" ".repeat(space));
+            (1 + space, 0)
+        } else {
+            let len = rest.find(|ch: char| !(ch.is_ascii_digit() || "-*+.)".contains(ch)))?;
+            let spaces = rest[len..].chars().take_while(|ch| *ch == ' ').count();
+            // CommonMark: more than four spaces (or none, before a line
+            // break) after the marker leave the content one space in.
+            let indent = if (1..=4).contains(&spaces) { spaces } else { 1 };
+            (len + spaces.min(indent), len + indent)
+        };
+        continuation.push_str(&" ".repeat(width));
+        Some((
+            start + marker,
+            Source {
+                text: self.text,
+                continuation,
+            },
+        ))
+    }
+
+    /// Imports the children of a container written at `span`.
+    fn import_container(
+        &self,
+        children: &[BlockNode],
+        defs: &Defs,
+        span: Option<Span>,
+        quote: bool,
+        skip_first_line: bool,
+    ) -> Vec<DetachedBlock> {
+        let mut out = Vec::new();
+        match span.and_then(|span| Some((span, self.enter(span, quote)?))) {
+            Some((span, (start, inner))) => {
+                inner.import_spanned(
+                    children,
+                    defs,
+                    start..span.end.max(start),
+                    skip_first_line,
+                    &mut out,
+                );
+            }
+            None => {
+                for child in children {
+                    import_node(child, defs, None, &mut out);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// The name of the opaque block holding source the editor keeps verbatim.
+const SOURCE_BLOCK: &str = "editor-source-block";
+
+fn import_children(
+    nodes: &[BlockNode],
+    defs: &Defs,
+    source: Option<&Source>,
+    span: Option<Span>,
+    quote: bool,
+    skip_first_line: bool,
+) -> Vec<DetachedBlock> {
+    match source {
+        Some(source) => source.import_container(nodes, defs, span, quote, skip_first_line),
+        None => {
+            let mut out = Vec::new();
+            for node in nodes {
+                import_node(node, defs, None, &mut out);
+            }
+            out
+        }
+    }
+}
+
+fn import_node(
+    node: &BlockNode,
+    defs: &Defs,
+    source: Option<&Source>,
+    out: &mut Vec<DetachedBlock>,
+) {
     let block = match node {
-        // An HTML container: splice its children in place.
+        // An HTML container: splice its children in place. Their spans may
+        // be relative to the HTML, so gaps between them are not searched.
         BlockNode::Root { children, .. } => {
             for child in children {
-                import_block(child, defs, out);
+                import_node(child, defs, None, out);
             }
             return;
         }
@@ -131,9 +344,10 @@ pub(crate) fn import_block(node: &BlockNode, defs: &Defs, out: &mut Vec<Detached
             BlockKindData::Heading { level: *level },
             BlockContent::Inline(import_inline(children, defs)),
         ),
-        BlockNode::Blockquote { children, .. } => {
-            DetachedBlock::container(BlockKindData::Blockquote, import_children(children, defs))
-        }
+        BlockNode::Blockquote { children, span } => DetachedBlock::container(
+            BlockKindData::Blockquote,
+            import_children(children, defs, source, *span, true, false),
+        ),
         BlockNode::List {
             children,
             ordered,
@@ -144,15 +358,24 @@ pub(crate) fn import_block(node: &BlockNode, defs: &Defs, out: &mut Vec<Detached
                 ordered: *ordered,
                 start: *start,
             },
-            import_children(children, defs),
+            children
+                .iter()
+                .flat_map(|item| {
+                    let mut out = Vec::new();
+                    import_node(item, defs, source, &mut out);
+                    out
+                })
+                .collect(),
         ),
         BlockNode::ListItem {
             children,
             spread,
             checked,
+            span,
             ..
         } => {
-            let mut children = import_children(children, defs);
+            let mut children =
+                import_children(children, defs, source, *span, false, checked.is_some());
             // A parsed bare marker is an editable empty item, not an empty
             // container to prune during normalization.
             if children.is_empty() {
@@ -328,13 +551,13 @@ fn import_inline_node(node: &InlineNode) -> InlineText {
     out
 }
 
-/// Footnotes and unsupported HTML are outside the editable block vocabulary. Keep their original
+/// Footnote references and unsupported HTML are outside the editable vocabulary. Keep their original
 /// source in opaque, selectable atoms rather than accepting the display
 /// parser's decorated-prose projection. Uses the same AST/parser pipeline as
 /// every other editor node; no second parser or mutable source mirror.
 pub(crate) fn preserve_source_extensions(extensions: MarkdownExtensions) -> MarkdownExtensions {
     use ::markdown::mdast::Node;
-    use gpui_kit::base::text::{MarkdownNode, MarkdownParseContext, MarkdownPlugin};
+    use gpui_kit::base::text::{MarkdownParseContext, MarkdownPlugin};
 
     struct SourceAtom {
         block: bool,
@@ -342,7 +565,7 @@ pub(crate) fn preserve_source_extensions(extensions: MarkdownExtensions) -> Mark
     impl MarkdownPlugin for SourceAtom {
         fn name(&self) -> &str {
             if self.block {
-                "editor-source-block"
+                SOURCE_BLOCK
             } else {
                 "editor-source-inline"
             }
@@ -364,8 +587,9 @@ pub(crate) fn preserve_source_extensions(extensions: MarkdownExtensions) -> Mark
                 false
             };
             let accepts = if self.block {
-                matches!(node, Node::FootnoteDefinition(_))
-                    || (matches!(node, Node::Html(_)) && !known_html)
+                // Footnote definitions never reach plugins; the importer
+                // keeps their source (`Source::dropped_source`).
+                matches!(node, Node::Html(_)) && !known_html
             } else {
                 matches!(node, Node::FootnoteReference(_))
                     || (matches!(node, Node::Html(_)) && !known_html)

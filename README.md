@@ -15,8 +15,8 @@ and culling of off-screen blocks.
 
 ```toml
 [dependencies]
-gpui-kit = "0.12"
-gpui-kit-markdown-editor = "0.5.0"
+gpui-kit = "0.13"
+gpui-kit-markdown-editor = "0.6.0"
 ```
 
 The library is imported as `markdown_editor`. The editor uses GPUI through
@@ -71,7 +71,7 @@ fn main() {
         gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| Notes::new(window, cx))
         })
-        .expect("failed to open window");
+        .detach_and_log_err(cx);
     });
 }
 ```
@@ -130,8 +130,8 @@ and any direct `gpui-kit` dependencies in the app. For example, with Tree-sitter
 
 ```toml
 [dependencies]
-gpui-kit = { version = "0.12", default-features = false }
-gpui-kit-markdown-editor = { version = "0.5.0", default-features = false, features = ["gpui-fast", "tree-sitter"] }
+gpui-kit = { version = "0.13", default-features = false }
+gpui-kit-markdown-editor = { version = "0.6.0", default-features = false, features = ["gpui-fast", "tree-sitter"] }
 ```
 
 Use `syntect` instead if you prefer the lighter highlighter, or omit both

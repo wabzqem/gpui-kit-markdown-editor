@@ -7,7 +7,7 @@
 //! here so the host API of gpui-kit stays small.
 
 use gpui::Hsla;
-use gpui_kit::base::text::editor_host::TextMark;
+use gpui_kit::base::text::editor_host::{TextMark, TextScript};
 
 /// Delimiter-safe shared writer seam for links, references and images.
 pub(crate) fn markdown_destination(value: &str) -> String {
@@ -174,6 +174,12 @@ impl MarkdownSource {
         if let Some(highlight) = mark.highlight {
             layers.push(TextMark {
                 highlight: Some(highlight),
+                ..Default::default()
+            });
+        }
+        if let Some(script) = mark.script {
+            layers.push(TextMark {
+                script: Some(script),
                 ..Default::default()
             });
         }
@@ -388,6 +394,15 @@ fn wrap_with_mark(text: &str, mark: &TextMark) -> String {
         // Markdown has no underline syntax, and `__` reads as bold to most
         // parsers, so fall back to the inline HTML `<u>` parses from.
         out = format!("<u>{}</u>", out);
+    }
+    if let Some(script) = mark.script {
+        // Markdown has no syntax for these either; write the inline HTML
+        // gpui-kit reads them from.
+        let tag = match script {
+            TextScript::Super => "sup",
+            TextScript::Sub => "sub",
+        };
+        out = format!("<{tag}>{out}</{tag}>");
     }
     if mark.highlight.is_some() {
         out = format!("=={}==", out);

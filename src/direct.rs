@@ -143,6 +143,8 @@ impl NodeCache {
         Some(match &entry.kind {
             BlockKindData::Root => BlockNode::Root {
                 children: children(self),
+                align: None,
+                indent: false,
                 span: None,
             },
             BlockKindData::Paragraph => BlockNode::Paragraph(inline()),

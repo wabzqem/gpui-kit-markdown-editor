@@ -423,12 +423,7 @@ impl BlockEditorModel {
             gpui_kit::base::text::editor_host::parse_markdown(core, self.doc.extensions.clone())
                 .ok()
                 .and_then(|parsed| {
-                    let mut defs = super::import::Defs::new();
-                    super::import::collect_definitions(&parsed, &mut defs);
-                    let mut blocks = Vec::new();
-                    for node in parsed.iter() {
-                        super::import::import_block(node, &defs, &mut blocks);
-                    }
+                    let (mut blocks, _) = super::import::import_blocks(&parsed, core);
                     match (blocks.len(), blocks.pop()) {
                         (1, Some(block)) if block.kind == BlockKindData::Paragraph => {
                             match block.content {
@@ -1046,12 +1041,7 @@ impl BlockEditorModel {
         else {
             return Ok(false);
         };
-        let mut defs = super::import::Defs::new();
-        super::import::collect_definitions(&parsed, &mut defs);
-        let mut blocks = Vec::new();
-        for node in parsed.iter() {
-            super::import::import_block(node, &defs, &mut blocks);
-        }
+        let (blocks, _) = super::import::import_blocks(&parsed, text);
         // Nothing structural (one paragraph, soft line breaks only): plain
         // text, where each line becomes a block as typed.
         let has_atoms = |block: &DetachedBlock| {

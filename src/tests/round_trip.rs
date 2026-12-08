@@ -238,7 +238,7 @@ fn unsupported_html_is_source_not_silently_discarded_content() {
     for source in [
         "<div data-custom=\"literal\">keep this</div>",
         "<script>never execute this</script>",
-        "a <kbd>key</kbd> b",
+        "a <abbr title=\"x\">key</abbr> b",
     ] {
         let exported = round_trip(source);
         assert_eq!(exported, source);
@@ -589,4 +589,100 @@ fn code_content_is_not_unescaped() {
     code.insert_text(content, EditOrigin::Paste).unwrap();
     let reloaded = model(&code.source());
     assert_eq!(only_text(&reloaded), content);
+}
+
+/// gpui-kit 0.13 reads these inline HTML tags as marks before plugins see
+/// them, so the editor writes them back as the Markdown for those marks.
+#[test]
+fn inline_html_kit_reads_as_marks_is_written_as_markdown() {
+    for (source, expected) in [
+        ("a <kbd>key</kbd> b", "a `key` b"),
+        ("<samp>out</samp>", "`out`"),
+        ("<code>c</code>", "`c`"),
+        ("<var>v</var>", "*v*"),
+        ("<ins>new</ins>", "<u>new</u>"),
+        (
+            "<a href=\"https://example.com\">site</a>",
+            "[site](https://example.com)",
+        ),
+    ] {
+        assert_eq!(round_trip(source), expected, "{source}");
+        assert_eq!(round_trip(expected), expected, "{source}");
+    }
+}
+
+/// gpui-kit 0.13 reads `<sup>` and `<sub>` into `TextMark::script`.
+#[test]
+fn superscript_and_subscript_round_trip() {
+    for source in ["x<sup>2</sup>", "H<sub>2</sub>O", "**a<sup>n</sup>**"] {
+        assert_eq!(round_trip(source), source);
+    }
+}
+
+/// gpui-kit 0.13 takes footnote definitions out of the syntax tree before
+/// plugins see them; the importer keeps their source, so saving after an
+/// edit elsewhere writes them back unchanged.
+#[test]
+fn footnote_definitions_survive_a_save() {
+    let source = "Intro with a note [^1] and [^long].\n\n\
+                  [^1]: The first *footnote*.\n\n\
+                  [^long]: First paragraph.\n\n    Second paragraph.\n\n\
+                  - item [^1]\n\n  [^item]: in a list\n\n\
+                  > quote\n>\n> [^q]: in a quote\n\n\
+                  Outro";
+    let mut m = model(source);
+    assert_eq!(m.source(), source);
+    let last = m.document().leaves().count() - 1;
+    caret_at_end(&mut m, last);
+    m.insert_text(" edited", EditOrigin::Typing).unwrap();
+    let saved = m.source();
+    assert_eq!(saved, format!("{source} edited"));
+    assert_eq!(round_trip(&saved), saved);
+    // A definition at the very end is not trailing trivia.
+    let last_note = "text [^n]\n\n[^n]: last";
+    assert_eq!(round_trip(last_note), last_note);
+    assert_eq!(
+        round_trip(&format!("{last_note}\n\n")),
+        format!("{last_note}\n\n")
+    );
+}
+
+#[test]
+fn pasted_footnote_definitions_are_kept() {
+    let mut m = model("");
+    assert!(
+        m.paste_blocks_markdown("text [^n]\n\n[^n]: pasted")
+            .unwrap()
+    );
+    assert_eq!(m.source(), "text [^n]\n\n[^n]: pasted");
+}
+
+/// Recovering dropped source must not mistake container markers,
+/// indentation or task boxes for content.
+#[test]
+fn containers_import_no_source_blocks() {
+    for source in [
+        "- a\n- b",
+        "  - indented\n  - items",
+        "-  wide\n  1. lazy",
+        "1. one\n2. two",
+        "10. ten\n    body",
+        "- [ ] task\n- [x] done",
+        "- [ ]",
+        "-\n  late",
+        "> a\n>\n> b",
+        ">a\n> > nested\n> > - item\n> >\n> >   more",
+        "- a\n\n  > quote\n  > lines",
+        "1. 1.\n\n   g",
+    ] {
+        let m = model(source);
+        assert!(
+            !m.document().leaves().any(|leaf| matches!(
+                m.doc.kind(leaf.id()),
+                Some(crate::kind::BlockKindData::Custom)
+            )),
+            "{source:?} => {:?}",
+            m.source()
+        );
+    }
 }
