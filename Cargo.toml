@@ -1,6 +1,6 @@
 [package]
 name = "gpui-kit-markdown-editor"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 description = "A block-based WYSIWYG Markdown editor for GPUI, built on gpui-kit's editor host API."
 license = "Apache-2.0"
@@ -38,13 +38,13 @@ gpui-fast = ["gpui-kit/gpui-fast"]
 
 [dependencies]
 # Keep Kit's non-backend defaults; the editor selects the backend above.
-gpui-kit = { version = "0.12", default-features = false, features = ["component", "assets", "x11", "web-threads"] }
+gpui-kit = { version = "0.13", default-features = false, features = ["component", "assets", "x11", "web-threads"] }
 markdown = "1.0.0"
 unicode-segmentation = "1.12.0"
 
 [dev-dependencies]
 anyhow = "1"
-gpui-kit = { version = "0.12", default-features = false, features = ["test-support"] }
+gpui-kit = { version = "0.13", default-features = false, features = ["test-support"] }
 
 [[example]]
 name = "story"

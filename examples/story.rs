@@ -15,7 +15,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, ScrollHandle, SharedString, StatefulInteractiveElement as _,
-    Styled, Subscription, Window, div, rems,
+    Styled, Subscription, TaskExt as _, Window, div, rems,
 };
 use markdown_editor::{
     BlockEditor, BlockEditorEvent, BlockEditorState, BlockKind, EditorCommand, MarkKind, TableEdit,
@@ -381,7 +381,7 @@ fn main() {
             gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {
                 cx.new(|cx| BlockEditorStory::new(window, cx))
             })
-            .expect("failed to open window");
+            .detach_and_log_err(cx);
             cx.activate(true);
         });
 }

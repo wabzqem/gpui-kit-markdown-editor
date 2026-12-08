@@ -7,7 +7,33 @@ All notable changes to this crate are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.5.1]
+## [0.6.0] - 2026-12-08
+
+### Changed
+- **Breaking:** require gpui-kit 0.13 (was 0.12) for normal use and test
+  support. Apps must upgrade gpui-kit to 0.13 together with this release;
+  the editor's own public API is unchanged. Kit 0.13's `open_window` is
+  asynchronous, so the examples and README now end it with
+  `.detach_and_log_err(cx)`.
+- Inline `<kbd>`, `<samp>`, `<tt>`, `<code>`, `<var>`, `<ins>` and
+  `<a href>` are now read by gpui-kit as formatting, so the editor saves them
+  as the Markdown for that formatting: `<kbd>K</kbd>` becomes `` `K` ``,
+  `<var>v</var>` becomes `*v*`, `<ins>` becomes `<u>` and `<a href="u">t</a>`
+  becomes `[t](u)`. They look the same as before, but the source changes.
+  Other unsupported inline HTML is still kept verbatim.
+
+### Added
+- Superscript and subscript (`<sup>`, `<sub>`), which gpui-kit 0.13 now
+  reads, are kept and saved back as `<sup>` and `<sub>`.
+
+### Fixed
+- Footnote definitions (`[^n]: …`) are kept as opaque source blocks, at the
+  top level and inside quotes and list items, so saving writes them back
+  unchanged. gpui-kit 0.13 takes them out before editor plugins run; the
+  editor now keeps any non-blank source the parser drops between blocks.
+  This also applies to Markdown pasted as blocks.
+
+## [0.5.1] - 2026-12-01
 
 ### Fixed
 - When Markdown is pasted as blocks at the end of a draft and ends in a block
