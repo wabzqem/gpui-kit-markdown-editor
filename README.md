@@ -15,13 +15,15 @@ and culling of off-screen blocks.
 
 ```toml
 [dependencies]
-gpui-kit = "0.13"
-gpui-kit-markdown-editor = "0.6.0"
+gpui-kit = "1.0"
+gpui-kit-markdown-editor = "0.7.0"
 ```
 
 The library is imported as `markdown_editor`. The editor uses GPUI through
-gpui-kit, without a direct `gpui-pre` pin, so compatible gpui-kit updates
-can select their matching GPUI version.
+gpui-kit, without a direct GPUI pin, so compatible gpui-kit updates
+can select their matching GPUI version. GPUI Kit 1.0 uses official GPUI 0.3.0
+and GPUI Base/Component 1.0. The `gpui-pre` feature name is retained for
+compatibility and now selects official GPUI.
 
 ```rust
 use gpui_kit::*;
@@ -130,8 +132,8 @@ and any direct `gpui-kit` dependencies in the app. For example, with Tree-sitter
 
 ```toml
 [dependencies]
-gpui-kit = { version = "0.13", default-features = false }
-gpui-kit-markdown-editor = { version = "0.6.0", default-features = false, features = ["gpui-fast", "tree-sitter"] }
+gpui-kit = { version = "1.0", default-features = false }
+gpui-kit-markdown-editor = { version = "0.7.0", default-features = false, features = ["gpui-fast", "tree-sitter"] }
 ```
 
 Use `syntect` instead if you prefer the lighter highlighter, or omit both

@@ -7,6 +7,18 @@ All notable changes to this crate are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-19
+
+### Changed
+- **Breaking:** require gpui-kit 1.0 (was 0.13) for normal use and test
+  support. Apps must upgrade gpui-kit together with this release; the
+  editor's own public API is unchanged. Kit selects GPUI Base/Component 1.0
+  and official GPUI 0.3.0. The editor's `gpui-pre` feature keeps its name
+  and selects official GPUI; `gpui-fast` remains opt-in.
+- Inline `<q>` is now read by gpui-kit as typographic quotation marks, so
+  saving writes those characters instead of the original tags. Nested
+  quotations use single marks inside double marks.
+
 ## [0.6.0] - 2026-12-08
 
 ### Changed
